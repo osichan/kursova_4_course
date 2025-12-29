@@ -1,0 +1,190 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CLIENT
+  ADMIN
+}
+
+enum ClientCardType {
+  BONUS
+  GOLD
+  SOCIAL
+}
+
+enum OrderStatus {
+  CREATED
+  CONFIRMED
+  IN_PROGRESS
+  READY
+  DELIVERING
+  COMPLETED
+  CANCELED
+}
+
+enum DeliveryType {
+  COURIER
+  PICKUP
+}
+
+enum OccasionType {
+  WEDDING
+  BIRTHDAY
+  VALENTINES
+  FUNERAL
+  OTHER
+}
+
+enum NotificationType {
+  NEW_PRODUCT
+  ORDER_READY
+  BONUS_ADDED
+  ORDER_STATUS_CHANGED
+}
+
+
+model User {
+  id           String     @id @default(uuid())
+  email        String     @unique
+  passwordHash String
+  fullName     String
+  phone        String?
+  role         UserRole   @default(CLIENT)
+  card         ClientCard?
+  orders       Order[]
+  notifications Notification[]
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
+
+model ClientCard {
+  id             String        @id @default(uuid())
+  userId         String        @unique
+  user           User          @relation(fields: [userId], references: [id])
+  type           ClientCardType
+  bonusBalance   Int           @default(0)
+  discountPercent Int          @default(0)
+  freeDelivery   Boolean       @default(false)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
+
+model Flower {
+  id        String   @id @default(uuid())
+  nameEn    String
+  nameUk    String
+  price     Int
+  quantity  Int      @default(0)
+  available Boolean  @default(true)
+  isActive  Boolean  @default(true)
+  items     BouquetItem[]
+  orderItems OrderItem[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Bouquet {
+  id             String       @id @default(uuid())
+  nameEn         String
+  nameUk         String
+  descriptionEn  String?      @db.Text
+  descriptionUk  String?      @db.Text
+  imageUrl       String?
+  basePrice      Int
+  isCustomizable Boolean      @default(false)
+  occasion       OccasionType @default(OTHER)
+  isActive       Boolean      @default(true)
+  items          BouquetItem[]
+  orderItems     OrderItem[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+model BouquetItem {
+  id       String @id @default(uuid())
+  bouquetId String
+  bouquet   Bouquet @relation(fields: [bouquetId], references: [id])
+  flowerId  String
+  flower    Flower @relation(fields: [flowerId], references: [id])
+  quantity  Int
+  @@index([bouquetId])
+  @@index([flowerId])
+}
+
+model PackagingOption {
+  id       String  @id @default(uuid())
+  nameEn   String
+  nameUk   String
+  price    Int
+  isActive Boolean @default(true)
+  orders   Order[]
+}
+
+model DeliveryOption {
+  id              String       @id @default(uuid())
+  type            DeliveryType
+  nameEn          String
+  nameUk          String
+  price           Int
+  estimatedMinutes Int
+  isActive        Boolean      @default(true)
+}
+
+model Order {
+  id               String       @id @default(uuid())
+  userId           String
+  user             User         @relation(fields: [userId], references: [id])
+  status           OrderStatus  @default(CREATED)
+  occasion         OccasionType @default(OTHER)
+  deliveryType     DeliveryType
+  deliveryAddress  String?
+  packagingOptionId String?
+  packagingOption  PackagingOption? @relation(fields: [packagingOptionId], references: [id])
+  subtotal         Int
+  discountTotal    Int
+  deliveryFee      Int
+  total            Int
+  bonusEarned      Int @default(0)
+  bonusUsed        Int @default(0)
+  comment          String?
+  items            OrderItem[]
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([userId, createdAt])
+}
+
+model OrderItem {
+  id            String  @id @default(uuid())
+  orderId       String
+  order         Order   @relation(fields: [orderId], references: [id])
+  bouquetId     String?
+  bouquet       Bouquet? @relation(fields: [bouquetId], references: [id])
+  flowerId      String?
+  flower        Flower? @relation(fields: [flowerId], references: [id])
+  quantity      Int
+  unitPrice     Int
+  lineTotal     Int
+  customization Json?
+}
+
+model Notification {
+  id        String @id @default(uuid())
+  userId    String
+  user      User   @relation(fields: [userId], references: [id])
+  type      NotificationType
+  titleEn   String
+  titleUk   String
+  messageEn String   @db.Text
+  messageUk String   @db.Text
+  isRead    Boolean @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}

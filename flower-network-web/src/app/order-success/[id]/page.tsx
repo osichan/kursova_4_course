@@ -218,9 +218,7 @@ function OrderSuccessPage() {
             {orderData.bonusUsed > 0 && (
               <div className="flex justify-between items-center text-lg text-blue-600 pb-2">
                 <span>{t.orderSuccess.bonusUsed}:</span>
-                <span className="font-semibold">
-                  -${formatPrice(orderData.bonusUsed)}
-                </span>
+                <span className="font-semibold">-${orderData.bonusUsed}</span>
               </div>
             )}
 
@@ -450,20 +448,12 @@ function OrderSuccessPage() {
                                         }
 
                                         if (flower) {
-                                          // Ensure we have the flower object with nameEn/nameUk
-                                          const flowerWithNames = flower as {
-                                            nameEn?: string;
-                                            nameUk?: string;
-                                          };
-                                          if (
-                                            flowerWithNames.nameEn ||
-                                            flowerWithNames.nameUk
-                                          ) {
-                                            return getName(
-                                              flowerWithNames,
-                                              language
-                                            );
-                                          }
+                                          // Flower object from API should have nameEn and nameUk
+                                          // Use getName to get translated name based on current language
+                                          return getName(
+                                            flower as any,
+                                            language
+                                          );
                                         }
 
                                         if (

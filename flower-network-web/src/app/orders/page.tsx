@@ -6,6 +6,7 @@ import { getMyOrders, getFlower, type Order, type Flower } from "@/shared/api";
 import { AuthGuard } from "@/shared/guards";
 import { useLanguage, getName } from "@/shared/i18n";
 import { formatPrice } from "@/shared/utils";
+import { getToken } from "@/shared/api/auth";
 
 // Extended Order type with all fields from OrderEntity
 interface OrderDetails extends Order {
@@ -64,91 +65,133 @@ function OrdersPage() {
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [flowersMap, setFlowersMap] = useState<Map<string, Flower>>(new Map());
 
-  useEffect(() => {
-    const fetchOrders = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        const data = await getMyOrders();
-        // Sort orders by date (newest first)
-        const sortedOrders = (data as OrderDetails[]).sort((a, b) => {
-          const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-          const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-          return dateB - dateA;
-        });
-        setOrders(sortedOrders);
+  const fetchOrders = async () => {
+    const token = getToken();
+    if (!token) {
+      setLoading(false);
+      return;
+    }
 
-        // Extract all flower IDs from items and additions, then load flower data
-        const flowerIds = new Set<string>();
-        sortedOrders.forEach((order) => {
-          if (order.items) {
-            order.items.forEach((item) => {
-              // Add flower ID from the item itself if it's a flower order
-              if (item.flowerId && !item.flower) {
-                flowerIds.add(item.flowerId);
+    try {
+      setLoading(true);
+      setError(null);
+      const data = await getMyOrders();
+      // Sort orders by date (newest first)
+      const sortedOrders = (data as OrderDetails[]).sort((a, b) => {
+        const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return dateB - dateA;
+      });
+      setOrders(sortedOrders);
+
+      // Extract all flower IDs from items and additions, then load flower data
+      const flowerIds = new Set<string>();
+      sortedOrders.forEach((order) => {
+        if (order.items) {
+          order.items.forEach((item) => {
+            // Add flower ID from the item itself if it's a flower order
+            if (item.flowerId && !item.flower) {
+              flowerIds.add(item.flowerId);
+            }
+
+            // Extract additions (customization flowers)
+            let additions: any[] = [];
+            if (item.additions && Array.isArray(item.additions)) {
+              additions = item.additions;
+            } else if ((item as any).customization) {
+              const customization = (item as any).customization;
+              if (Array.isArray(customization)) {
+                additions = customization;
+              } else if (
+                customization.additions &&
+                Array.isArray(customization.additions)
+              ) {
+                additions = customization.additions;
+              } else if (
+                customization.flowers &&
+                Array.isArray(customization.flowers)
+              ) {
+                additions = customization.flowers;
               }
+            }
 
-              // Extract additions (customization flowers)
-              let additions: any[] = [];
-              if (item.additions && Array.isArray(item.additions)) {
-                additions = item.additions;
-              } else if ((item as any).customization) {
-                const customization = (item as any).customization;
-                if (Array.isArray(customization)) {
-                  additions = customization;
-                } else if (
-                  customization.additions &&
-                  Array.isArray(customization.additions)
-                ) {
-                  additions = customization.additions;
-                } else if (
-                  customization.flowers &&
-                  Array.isArray(customization.flowers)
-                ) {
-                  additions = customization.flowers;
-                }
+            additions.forEach((addition: any) => {
+              const flowerId =
+                addition.flowerId || addition.id || addition.flower?.id;
+              if (flowerId && !addition.flower) {
+                flowerIds.add(flowerId);
               }
-
-              additions.forEach((addition: any) => {
-                const flowerId =
-                  addition.flowerId || addition.id || addition.flower?.id;
-                if (flowerId && !addition.flower) {
-                  flowerIds.add(flowerId);
-                }
-              });
             });
+          });
+        }
+      });
+
+      // Load flower data for all unique IDs
+      if (flowerIds.size > 0) {
+        const flowersPromises = Array.from(flowerIds).map(async (id) => {
+          try {
+            const flower = await getFlower(id);
+            return { id, flower };
+          } catch (err) {
+            console.error(`Failed to load flower ${id}:`, err);
+            return null;
           }
         });
 
-        // Load flower data for all unique IDs
-        if (flowerIds.size > 0) {
-          const flowersPromises = Array.from(flowerIds).map(async (id) => {
-            try {
-              const flower = await getFlower(id);
-              return { id, flower };
-            } catch (err) {
-              console.error(`Failed to load flower ${id}:`, err);
-              return null;
-            }
-          });
+        const flowersResults = await Promise.all(flowersPromises);
+        const newFlowersMap = new Map<string, Flower>();
+        flowersResults.forEach((result) => {
+          if (result) {
+            newFlowersMap.set(result.id, result.flower);
+          }
+        });
+        setFlowersMap(newFlowersMap);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load orders");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-          const flowersResults = await Promise.all(flowersPromises);
-          const newFlowersMap = new Map<string, Flower>();
-          flowersResults.forEach((result) => {
-            if (result) {
-              newFlowersMap.set(result.id, result.flower);
-            }
-          });
-          setFlowersMap(newFlowersMap);
-        }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load orders");
-      } finally {
-        setLoading(false);
+  // Initialize orders on mount
+  useEffect(() => {
+    fetchOrders();
+  }, []);
+
+  // Setup event listeners for auto-refresh
+  useEffect(() => {
+    const handleFocus = () => {
+      fetchOrders();
+    };
+
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === "auth_token" || e.key === null) {
+        fetchOrders();
       }
     };
 
-    fetchOrders();
+    const handleAuthStateChange = () => {
+      fetchOrders();
+    };
+
+    window.addEventListener("focus", handleFocus);
+    window.addEventListener("storage", handleStorageChange);
+    window.addEventListener("authStateChanged", handleAuthStateChange);
+
+    // Update orders every 30 seconds if authenticated
+    const interval = setInterval(() => {
+      if (getToken()) {
+        fetchOrders();
+      }
+    }, 30000);
+
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("storage", handleStorageChange);
+      window.removeEventListener("authStateChanged", handleAuthStateChange);
+      clearInterval(interval);
+    };
   }, []);
 
   const getStatusColor = (status?: string) => {
@@ -622,23 +665,15 @@ function OrdersPage() {
                                                     }
 
                                                     if (flower) {
-                                                      // Ensure we have the flower object with nameEn/nameUk
-                                                      const flowerWithNames =
-                                                        flower as {
-                                                          nameEn?: string;
-                                                          nameUk?: string;
-                                                        };
-                                                      if (
-                                                        flowerWithNames.nameEn ||
-                                                        flowerWithNames.nameUk
-                                                      ) {
-                                                        return getName(
-                                                          flowerWithNames,
-                                                          language
-                                                        );
-                                                      }
+                                                      // Flower object from API should have nameEn and nameUk
+                                                      // Use getName to get translated name based on current language
+                                                      return getName(
+                                                        flower as any,
+                                                        language
+                                                      );
                                                     }
 
+                                                    // Fallback: try to get name from addition itself
                                                     if (
                                                       addition.nameEn ||
                                                       addition.nameUk
@@ -736,16 +771,16 @@ function OrdersPage() {
                                     language
                                   )}
                                 </span>
-                                <span className="font-medium">
+                                <span className="font-medium text-gray-800">
                                   ${formatPrice(order.packagingOption.price)}
                                 </span>
                               </div>
                             )}
-                            {order.bonusUsed > 0 && order.bonusUsed && (
+                            {order.bonusUsed && order.bonusUsed > 0 && (
                               <div className="flex justify-between text-yellow-600">
                                 <span>{t.orders.bonusUsed}</span>
                                 <span className="font-medium">
-                                  -${formatPrice(order.bonusUsed)}
+                                  -${order.bonusUsed || 0}
                                 </span>
                               </div>
                             )}

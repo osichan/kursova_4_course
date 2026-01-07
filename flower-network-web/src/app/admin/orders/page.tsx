@@ -523,23 +523,15 @@ function AdminOrdersPage() {
                                                 }
 
                                                 if (flower) {
-                                                  // Ensure we have the flower object with nameEn/nameUk
-                                                  const flowerWithNames =
-                                                    flower as {
-                                                      nameEn?: string;
-                                                      nameUk?: string;
-                                                    };
-                                                  if (
-                                                    flowerWithNames.nameEn ||
-                                                    flowerWithNames.nameUk
-                                                  ) {
-                                                    return getName(
-                                                      flowerWithNames,
-                                                      language
-                                                    );
-                                                  }
+                                                  // Flower object from API should have nameEn and nameUk
+                                                  // Use getName to get translated name based on current language
+                                                  return getName(
+                                                    flower as any,
+                                                    language
+                                                  );
                                                 }
 
+                                                // Fallback: try to get name from addition itself
                                                 if (
                                                   addition.nameEn ||
                                                   addition.nameUk
@@ -608,7 +600,7 @@ function AdminOrdersPage() {
                             <p className="font-bold text-green-600">
                               {order.discountTotal && order.discountTotal > 0
                                 ? `-${formatPrice(order.discountTotal)}`
-                                : `$${formatPrice(0)}`}
+                                : "$0.00"}
                             </p>
                           </div>
                           <div>

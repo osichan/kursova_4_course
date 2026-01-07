@@ -74,6 +74,7 @@ export function Navigation() {
 
     // Sync auth state on mount
     checkAuth();
+    updateCartCount();
 
     // Update cart count on custom cart event
     const handleCartUpdate = () => {

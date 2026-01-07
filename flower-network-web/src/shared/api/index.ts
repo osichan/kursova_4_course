@@ -57,7 +57,9 @@ export interface Notification {
 
 export interface Flower {
   id: string;
-  name: string;
+  name?: string;
+  nameEn?: string;
+  nameUk?: string;
   price: number;
   quantity: number;
   available: boolean;

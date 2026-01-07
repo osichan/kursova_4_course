@@ -28,12 +28,6 @@ async function bootstrap() {
     .build();
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document);
-  
-  // Endpoint для получения OpenAPI JSON спецификации (для автогенерации клиента)
-  app.getHttpAdapter().get('/api/openapi.json', (req, res) => {
-    res.setHeader('Content-Type', 'application/json');
-    res.send(document);
-  });
 
   const corsOrigin = config.get<string>('CORS_ORIGIN');
   const nodeEnv = config.get<string>('NODE_ENV') ?? 'development';
